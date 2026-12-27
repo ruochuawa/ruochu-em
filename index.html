@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="若初二维电磁波与天线辐射实验室：基于浏览器实时 FDTD 时域有限差分求解器，直观观察相控阵波束扫描、双缝干涉、介质透镜聚焦、金属波导截止与抛物面天线辐射。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23081220'/%3E%3Ccircle cx='24' cy='32' r='5' fill='%23fbbf24'/%3E%3Cpath d='M32 22a14 14 0 0 1 0 20M40 15a24 24 0 0 1 0 34' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <title>若初二维电磁波实验室 · Ruochu EM</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">E</div>
+      <div>
+        <h1>若初二维电磁波与天线辐射实验室</h1>
+        <p>实时 2D TMz FDTD 求解器 · 相控阵、干涉、折射与波导仿真</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-toggle" class="btn btn-primary" type="button">暂停</button>
+      <button id="btn-step" class="btn" type="button">单步 +5</button>
+      <button id="btn-pulse" class="btn" type="button">发射脉冲</button>
+      <button id="btn-reset-field" class="btn" type="button">清空电磁场</button>
+      <button id="btn-clear-all" class="btn" type="button">清空全部结构</button>
+      <button id="btn-export-png" class="btn" type="button">导出场图 PNG</button>
+      <button id="btn-export-csv" class="btn" type="button">导出探针 CSV</button>
+    </div>
+  </header>
+
+  <section class="metrics">
+    <div class="metric"><span>仿真时间步</span><b id="m-step">0</b></div>
+    <div class="metric"><span>探针电场 Ez</span><b id="m-probe">0.000</b></div>
+    <div class="metric"><span>远场主瓣方向</span><b id="m-peak">—</b></div>
+    <div class="metric"><span>场内总能量</span><b id="m-energy">0.00</b></div>
+  </section>
+
+  <main class="layout">
+    <aside class="card stack">
+      <div>
+        <div class="sec-title">经典实验预设</div>
+        <div class="chip-grid" id="preset-list"></div>
+      </div>
+
+      <div class="stack">
+        <div class="sec-title">波源与扫描参数</div>
+        <div class="chip-row" id="mode-btns">
+          <button class="chip active" data-mode="cw" type="button">连续正弦波</button>
+          <button class="chip" data-mode="pulse" type="button">高斯调制脉冲</button>
+        </div>
+        <label class="field">
+          <span>波长 λ（网格步）<strong id="val-wl">18</strong></span>
+          <input id="sl-wl" type="range" min="8" max="44" step="1" value="18" />
+        </label>
+        <label class="field" id="steer-field">
+          <span>相控阵波束扫描角 θ <strong id="val-steer">+22°</strong></span>
+          <input id="sl-steer" type="range" min="-55" max="55" step="1" value="22" />
+        </label>
+        <label class="field">
+          <span>每帧推进步数 <strong id="val-speed">3</strong></span>
+          <input id="sl-speed" type="range" min="1" max="8" step="1" value="3" />
+        </label>
+      </div>
+
+      <div class="stack">
+        <div class="sec-title">画笔与交互工具（在右侧画布拖动）</div>
+        <div class="chip-grid" id="tool-btns">
+          <button class="chip active" data-tool="pec" type="button">金属导体 PEC</button>
+          <button class="chip" data-tool="dielectric" type="button">介质透镜 εr</button>
+          <button class="chip" data-tool="absorber" type="button">吸波材料</button>
+          <button class="chip" data-tool="erase" type="button">橡皮擦</button>
+          <button class="chip" data-tool="probe" type="button">移动探针</button>
+          <button class="chip" data-tool="source" type="button">放置点波源</button>
+        </div>
+        <label class="field">
+          <span>画笔半径 <strong id="val-brush">5</strong></span>
+          <input id="sl-brush" type="range" min="2" max="14" step="1" value="5" />
+        </label>
+        <label class="field">
+          <span>介质相对介电常数 εr <strong id="val-er">4.0</strong></span>
+          <input id="sl-er" type="range" min="1.5" max="9.0" step="0.5" value="4.0" />
+        </label>
+      </div>
+
+      <div class="stack">
+        <div class="sec-title">色图与显示</div>
+        <div class="chip-row" id="cmap-btns">
+          <button class="chip active" data-cmap="diverging" type="button">红蓝电场 Ez</button>
+          <button class="chip" data-cmap="energy" type="button">能量条纹 |E|²</button>
+          <button class="chip" data-cmap="phase" type="button">青紫高对比</button>
+        </div>
+        <label class="field">
+          <span>显示增益 <strong id="val-gain">1.6</strong></span>
+          <input id="sl-gain" type="range" min="0.5" max="4.0" step="0.1" value="1.6" />
+        </label>
+      </div>
+
+      <p class="hint">提示：在画布上按住左键直接绘制金属挡板、介质或吸波材料；切换到“移动探针”可把绿色十字拖到任意位置观察波形。</p>
+    </aside>
+
+    <section class="stage-wrap">
+      <div class="card stack">
+        <div class="scene-banner">
+          <div>
+            <strong id="scene-title">8元相控阵扫描</strong>
+            <span id="scene-sub"> · 拖动波束扫描角，观察阵元相位差如何电子偏转主瓣方向</span>
+          </div>
+          <span id="grid-info">网格 240 × 160 · PML 16 层 · Sc = 0.50</span>
+        </div>
+
+        <div class="canvas-box">
+          <canvas id="field-canvas" width="960" height="640"></canvas>
+        </div>
+
+        <div class="legend">
+          <span><i class="dot dot-pec"></i>理想金属导体</span>
+          <span><i class="dot dot-diel"></i>透明介质 (εr)</span>
+          <span><i class="dot dot-abs"></i>吸波材料</span>
+          <span><i class="dot dot-src"></i>激励波源</span>
+          <span><i class="dot dot-probe"></i>电场探针</span>
+        </div>
+      </div>
+
+      <div class="sub-panels">
+        <div class="sub-card">
+          <div class="sec-title">探针时域示波器 Ez(t)</div>
+          <canvas id="scope-canvas" width="520" height="190"></canvas>
+        </div>
+        <div class="sub-card">
+          <div class="sec-title">远场极坐标方向图（归一化强度）</div>
+          <canvas id="polar-canvas" width="320" height="190"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

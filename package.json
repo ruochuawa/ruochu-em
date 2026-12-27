@@ -1,0 +1,13 @@
+{
+  "name": "ruochu-em",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "preview": "node serve.mjs"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  }
+}
