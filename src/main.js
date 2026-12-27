@@ -1,6 +1,7 @@
 import { Fdtd2D, MATERIAL_ABSORBER, MATERIAL_AIR, MATERIAL_DIELECTRIC, MATERIAL_PEC } from './fdtd.js';
 import { getPresetById, PRESETS } from './presets.js';
 import { FieldRenderer, renderPolarPattern, renderProbeScope } from './renderer.js';
+import { buildLabUrl, mountSuiteSwitcher, parseHandoffParams, showHandoffBanner } from './suite.js';
 
 const sim = new Fdtd2D({ width: 240, height: 160, pmlThickness: 16, courant: 0.5 });
 
@@ -255,6 +256,48 @@ function drawAll() {
 }
 
 loadPreset(PRESETS[0].id);
+
+// 挂载 7 站统一导航与跨站联动
+mountSuiteSwitcher(document.querySelector('.top-actions'), 'ruochu-em');
+
+const RF_PROFILES = {
+  'phased-array': { baseMhz: 2450, r: 72, x: 18 },
+  'parabolic-dish': { baseMhz: 5800, r: 65, x: -25 },
+  waveguide: { baseMhz: 10000, r: 120, x: 35 },
+  'double-slit': { baseMhz: 2450, r: 35, x: -20 },
+  'dielectric-lens': { baseMhz: 5800, r: 85, x: -15 },
+};
+
+$('btn-to-rf').addEventListener('click', () => {
+  const preset = getPresetById(state.presetId);
+  const prof = RF_PROFILES[state.presetId] || { baseMhz: 2450, r: 75, x: -20 };
+  const freqMhz = Math.max(10, Math.round(prof.baseMhz * (preset.defaultWavelength / state.wavelength)));
+  const url = buildLabUrl('ruochu-rf', {
+    from: 'em',
+    freqMhz,
+    r: prof.r,
+    x: prof.x,
+    label: `${preset.name} (λ=${state.wavelength})`,
+  });
+  window.location.href = url;
+});
+
+const inbound = parseHandoffParams();
+if (inbound.from === 'rf') {
+  const fMhz = Number(inbound.freqMhz);
+  if (Number.isFinite(fMhz) && fMhz > 0) {
+    // 433 MHz -> λ≈28, 2450 MHz -> λ≈18, 5800 MHz -> λ≈12
+    const mappedWl = Math.max(8, Math.min(44, Math.round(28 - Math.log10(fMhz / 433) * 14)));
+    state.wavelength = mappedWl;
+    $('sl-wl').value = String(mappedWl);
+    $('val-wl').textContent = String(mappedWl);
+    updateSourceParams();
+    showHandoffBanner(
+      `已从 射频阻抗匹配实验室 导入：${inbound.label || `${fMhz} MHz 天线负载`}（已映射仿真波长 λ = ${mappedWl} 网格步）`,
+    );
+  }
+}
+
 sim.step(30);
 
 function tick() {
